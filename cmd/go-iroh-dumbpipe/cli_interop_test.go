@@ -27,7 +27,7 @@ import (
 
 // dumbpipeBin is the Rust dumbpipe binary. Build it with:
 //
-//	cargo install --locked --root interop/target/cli dumbpipe@0.39.0
+//	cargo install --locked --root interop/target/cli dumbpipe@0.40.2
 func dumbpipeBin(t *testing.T) string {
 	t.Helper()
 	path := os.Getenv("IROH_EXAMPLE_RUST_DUMBPIPE_CLI")
@@ -215,7 +215,7 @@ func TestInteropCLIUnix(t *testing.T) {
 			t.Cleanup(func() { os.RemoveAll(dir) })
 			echo := echoServer(t, "unix", filepath.Join(dir, "echo.sock"))
 			front := filepath.Join(dir, "front.sock")
-			// Rust dumbpipe 0.39's connect-unix carries every local
+			// Rust dumbpipe 0.40's connect-unix carries every local
 			// connection as a stream on one iroh connection, but its
 			// listen-unix serves one stream per connection and then
 			// closes it, so only the first local connection works.
@@ -255,7 +255,7 @@ func testForward(t *testing.T, listener *exec.Cmd, connector func(ticket string)
 		if _, err := io.WriteString(conn, msg); err != nil {
 			t.Fatal(err)
 		}
-		// Read the echo before half-closing. Rust dumbpipe 0.39's listen-tcp
+		// Read the echo before half-closing. Rust dumbpipe 0.40's listen-tcp
 		// and listen-unix drop the connection as soon as both directions
 		// finish, which discards an echo still in flight.
 		conn.SetReadDeadline(time.Now().Add(30 * time.Second))

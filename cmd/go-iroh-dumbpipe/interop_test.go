@@ -31,7 +31,7 @@ import (
 	"github.com/tmc/go-iroh/netaddr"
 )
 
-// Hex of dumbpipe::ALPN and dumbpipe::HANDSHAKE at dumbpipe 0.39.0, printed by
+// Hex of dumbpipe::ALPN and dumbpipe::HANDSHAKE at dumbpipe 0.40.2, printed by
 // interop's vectors binary. Regenerate with: cargo run --bin vectors.
 const (
 	rustALPNHex      = "44554d42504950455630"
