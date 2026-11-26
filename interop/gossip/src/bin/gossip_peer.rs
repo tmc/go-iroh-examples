@@ -30,11 +30,7 @@ use iroh::{
     Endpoint, EndpointAddr, EndpointId, SecretKey, TransportAddr,
     address_lookup::memory::MemoryLookup, endpoint::presets, protocol::Router,
 };
-use iroh_gossip::{
-    api::{Event, GossipReceiver},
-    net::Gossip,
-    proto::TopicId,
-};
+use iroh_gossip::{Event, Gossip, GossipReceiver, TopicId};
 use iroh_smol_kv::{Client, Config, proto::{GossipMessage, SignedValue}};
 use n0_future::StreamExt;
 use serde::Serialize;
@@ -192,6 +188,7 @@ async fn print_events(mut receiver: GossipReceiver) {
                 String::from_utf8_lossy(&msg.content)
             ),
             Event::Lagged => println!("LAGGED"),
+            _ => {}
         }
     }
 }
