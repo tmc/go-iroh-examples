@@ -20,6 +20,13 @@
 // record. This example passes them through so there is something to see; see
 // go-iroh-address-filtering for the choice itself.
 //
+// Both sides speak HTTPS to the relay, so both go through a proxy when the
+// host needs one. A publisher or resolver registered with an endpoint through
+// [iroh.WithAddressLookup] uses the endpoint's [iroh.WithProxy]; the
+// standalone pair here has no endpoint and falls back to
+// [net/http.ProxyFromEnvironment], so HTTPS_PROXY applies. The Proxy field of
+// [iroh.PkarrPublisherConfig] and [iroh.PkarrResolverConfig] overrides both.
+//
 // The pkarr relay is a real service, so nothing happens without -live.
 // go-iroh-local-infra runs this whole round trip against an in-process pkarr relay
 // and needs no network.
