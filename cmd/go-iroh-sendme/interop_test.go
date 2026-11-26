@@ -29,7 +29,7 @@ import (
 
 // sendmeBin is the Rust sendme binary. Build it with:
 //
-//	cargo install --locked --no-default-features --root interop/target/cli sendme@0.36.0
+//	cargo install --locked --no-default-features --root interop/target/cli sendme@0.37.1
 //
 // The default "clipboard" feature makes "sendme send" read key presses from
 // the terminal, and with no terminal it aborts right after printing its

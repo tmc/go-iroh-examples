@@ -102,8 +102,8 @@ this repository's to claim.
 | `go-iroh-relay-online` | the default relay map and `Endpoint.Online` |
 | `go-iroh-path-upgrade` | watching a relayed connection move to a direct path |
 | `go-iroh-path-selection` | replacing the policy that chooses a path, and dialing relay-first |
-| `go-iroh-net-report` | what `Endpoint.NetReport` says about the local network |
-| `go-iroh-local-infra` | running your own relay and pkarr relay on loopback |
+| `go-iroh-net-report` | what `Endpoint.NetReport` says about the local network, and refreshing it with `NetworkChange` |
+| `go-iroh-local-infra` | running your own relay and pkarr relay on loopback, with relay access control |
 | `go-iroh-relay-limits` | rate-limiting a relay you run |
 
 ### Protocols
@@ -112,9 +112,9 @@ this repository's to claim.
 |---|---|
 | `go-iroh-blobs-transfer` | BAO-verified blob transfer, the core of `sendme` |
 | `go-iroh-blobs-ranges` | resumable byte-range fetches from a blob |
-| `go-iroh-blobs-store` | an on-disk store, downloads from several providers, tags and GC |
+| `go-iroh-blobs-store` | an on-disk store, downloads from several providers, tags, GC, and closing the store |
 | `go-iroh-blobs-gateway` | an HTTP Range gateway backed by blobs |
-| `go-iroh-gossip-topic` | broadcasting to a topic with `gossip.Gossip` |
+| `go-iroh-gossip-topic` | broadcasting to a topic with `gossip.Gossip`, and its message size limit |
 | `go-iroh-gossip-kv` | signed key-value updates over a gossip topic |
 | `go-iroh-docs-sync` | multi-writer documents and range sync with `docs` |
 | `go-iroh-docs-live-sync` | `docs.StartLiveSync`: replicas that update as they are written, and a store on disk |
@@ -224,7 +224,7 @@ go run ./cmd/go-iroh-sendme receive <ticket>
 
 The differences are small. go-iroh binds one UDP socket, so the Go tools take
 an IPv4 or an IPv6 bind address but not both. There are no progress bars;
-`-no-progress` is accepted and does nothing. Rust sendme 0.36 prints hashes in
+`-no-progress` is accepted and does nothing. Rust sendme 0.37 prints hashes in
 hex for both `--format` values, and so does the Go version. Go's `listen-tcp`
 and `listen-unix` accept every stream on a connection where dumbpipe takes the
 first, so that they also serve dumbpipe's `connect-unix`, which opens a stream

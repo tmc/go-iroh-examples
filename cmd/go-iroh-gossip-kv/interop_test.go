@@ -29,7 +29,7 @@ import (
 	"github.com/tmc/go-iroh/netaddr"
 )
 
-// A message produced by iroh-smol-kv 0.4.0's own GossipMessage type
+// A message produced by iroh-smol-kv 0.5.0's own GossipMessage type
 // (gossip_peer kv-vector in interop/gossip): the scope whose secret key is 32
 // bytes of 7 writes color=blue at timestamp 1750000000000000000.
 const (

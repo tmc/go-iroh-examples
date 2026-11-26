@@ -48,8 +48,8 @@ The command-line examples are also run against the released Rust tools, so
 that `go-iroh-sendme` and `go-iroh-dumbpipe` are tested as programs, not only as
 protocols. Install the pinned versions into `interop/target`, which is ignored:
 
-    cargo install --locked --no-default-features --root interop/target/cli sendme@0.36.0
-    cargo install --locked --root interop/target/cli dumbpipe@0.39.0
+    cargo install --locked --no-default-features --root interop/target/cli sendme@0.37.1
+    cargo install --locked --root interop/target/cli dumbpipe@0.40.2
     IROH_EXAMPLE_RUST_SENDME=$PWD/interop/target/cli/bin/sendme \
         go test ./cmd/go-iroh-sendme/ -run TestInterop -v
     IROH_EXAMPLE_RUST_DUMBPIPE_CLI=$PWD/interop/target/cli/bin/dumbpipe \
@@ -120,8 +120,8 @@ check that after one sync both print the same seven-key document.
 ## iroh-blobs, tickets and key exchange
 
 `blobs/` is a separate crate with one binary, `blobs_peer`, for the four
-examples whose claims rest on iroh-blobs 0.103, iroh-tickets 1.0 and postcard
-1.1, on the same iroh (1.3.0) that `Cargo.lock` pins:
+examples whose claims rest on iroh-blobs 0.105, iroh-tickets 1.0 and postcard
+1.1, on the same iroh (1.5.0) that `Cargo.lock` pins:
 
 - `go-iroh-blobs-transfer`: iroh-blobs' `get_blob` fetches from the example's
   provider, and the example fetches from iroh-blobs' `BlobsProtocol`, for blobs
@@ -145,8 +145,8 @@ To run them:
 ## Gossip
 
 `gossip/` is a separate crate, so iroh-gossip and iroh-smol-kv build only when
-these tests are wanted. Both come from crates.io (`iroh-gossip` 0.101,
-`iroh-smol-kv` 0.4, on iroh 1.3); `gossip/Cargo.lock` records the versions
+these tests are wanted. Both come from crates.io (`iroh-gossip` 0.103,
+`iroh-smol-kv` 0.5, on iroh 1.5); `gossip/Cargo.lock` records the versions
 verified. One binary, `gossip_peer`, binds `127.0.0.1` with relays disabled
 and prints `ADDR <id> <ip:port>` then `READY`:
 
@@ -171,8 +171,8 @@ is checked without Rust too.
 ## mDNS discovery
 
 `interop/mdns` is a separate crate, so its dependencies do not touch the
-main one. It builds `mdns_peer` on n0's `iroh-mdns-address-lookup` 0.6.0
-(swarm-discovery 0.6.3, iroh 1.3.0), which is where iroh's mDNS lookup lives
+main one. It builds `mdns_peer` on n0's `iroh-mdns-address-lookup` 0.6.1
+(swarm-discovery 0.6.6, iroh 1.5.0), which is where iroh's mDNS lookup lives
 since 1.0. Every endpoint has relays disabled and mDNS as its only address
 lookup, on the default service name `irohv1`, so a dial by ID alone succeeds
 only if mDNS supplied the address:
@@ -188,7 +188,7 @@ only if mDNS supplied the address:
 
 The tests need UDP 5353 and a multicast-capable default interface. Rust
 multicasts on the default interface only, and the two processes hear each
-other through multicast loopback. With go-iroh v0.3.0, all four
+other through multicast loopback. With go-iroh v0.5.1, all four
 directions pass: either side can resolve and dial the other, and Go retains
 both Rust-advertised ports.
 
@@ -204,9 +204,10 @@ The tests for `go-iroh-docs-sync` and `go-iroh-docs-live-sync` drive it:
     IROH_EXAMPLE_RUST_DOCS=$PWD/interop/docs/target/debug/docs_peer \
         go test ./cmd/go-iroh-docs-sync/ ./cmd/go-iroh-docs-live-sync/ -run TestInterop -v
 
-With go-iroh v0.3.0, one-shot sync and live sync pass in both
+With go-iroh v0.5.1, one-shot sync and live sync pass in both
 directions.
 
-`docs/Cargo.lock` stays on iroh 1.1.0 while the other crates are on 1.3.0:
-on iroh 1.3.0, iroh-docs 0.101.0 fails to close its own sync connections
-("Failed to close connection"), Rust to Rust as well as with Go.
+`docs/Cargo.lock` stays on iroh 1.1.0 while the other crates are on 1.5.0:
+on iroh 1.3.0 and 1.5.0, iroh-docs 0.101.0 (the latest release) fails to
+close its own sync connections ("Failed to close connection"), Rust to Rust
+as well as with Go.
