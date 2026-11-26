@@ -9,6 +9,6 @@ publish = false
 [dependencies]
 anyhow = "1.0"
 hex = "0.4"
-iroh = "1.0"
+iroh = "1.5"
 iroh-ping = "1.0"
 tokio = { version = "1.46", features = ["full"] }
