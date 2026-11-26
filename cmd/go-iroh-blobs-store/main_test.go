@@ -26,6 +26,7 @@ func TestRun(t *testing.T) {
 	scratch := blobs.NewHash(scratchData)
 	for _, want := range []string{
 		"stored: " + keep.Short(),
+		"closed: later calls report blobs: store closed",
 		// The tag and its blob were read back from a second store opened on
 		// the same directory, not from the one that wrote them.
 		"reopened: " + keep.Short() + " still tagged keep",
@@ -46,6 +47,7 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
+	defer store.Close()
 	tags, err := store.Tags()
 	if err != nil {
 		t.Fatalf("tags: %v", err)

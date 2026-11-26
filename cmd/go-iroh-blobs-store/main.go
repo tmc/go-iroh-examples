@@ -9,9 +9,10 @@
 //
 // Persistence. A [blobs.FSStore] is a directory: blob data under data/, the
 // BLAKE3 outboard under outboard/, and the tag table beside them. It holds no
-// open file handles between calls, so "closing" it is dropping the value. The
-// example writes a blob, forgets the store, opens the same directory again, and
-// reads the blob back through the tag that named it.
+// open file handles between calls; [blobs.FSStore.Close] only marks the value
+// closed, after which its methods fail with [blobs.ErrStoreClosed]. The example
+// writes a blob, closes the store, opens the same directory again, and reads
+// the blob back through the tag that named it.
 //
 // Downloading from more than one provider. [blobs.NewDownloader] takes a
 // [blobs.Sink] to write into and a [blobs.BlobConnector] to reach providers
@@ -103,6 +104,7 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	defer store.Close()
 	if err := download(ctx, store, storeDir, stdout); err != nil {
 		return err
 	}
@@ -110,12 +112,13 @@ func run(args []string, stdout io.Writer) error {
 }
 
 // write stores the two local blobs in a fresh store and tags one of them, then
-// returns, leaving the store behind on disk.
+// closes the store, leaving its contents behind on disk.
 func write(ctx context.Context, dir string, stdout io.Writer) error {
 	store, err := blobs.NewFSStore(dir)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
+	defer store.Close()
 
 	// NewBlob streams content to a temporary file that GC cannot see, and
 	// Commit installs it under its root hash together with a temp tag. The tag
@@ -145,6 +148,16 @@ func write(ctx context.Context, dir string, stdout io.Writer) error {
 	}
 
 	fmt.Fprintln(stdout, "stored:", tag.Hash().Short())
+
+	// Close is safe to call again from the defer above. The closed value
+	// refuses further use instead of touching the directory it no longer owns.
+	if err := store.Close(); err != nil {
+		return fmt.Errorf("close store: %w", err)
+	}
+	if _, _, err := store.Tag("keep"); !errors.Is(err, blobs.ErrStoreClosed) {
+		return fmt.Errorf("read tag after close: got %v, want %v", err, blobs.ErrStoreClosed)
+	}
+	fmt.Fprintln(stdout, "closed: later calls report", blobs.ErrStoreClosed)
 	return nil
 }
 
