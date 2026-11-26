@@ -74,9 +74,14 @@ func run(stdout io.Writer) error {
 	releaseServer := sync.OnceFunc(func() { close(release) })
 	defer releaseServer()
 
-	serverErr := make(chan error, 1)
+	type result struct {
+		rest int
+		err  error
+	}
+	served := make(chan result, 1)
 	go func() {
-		serverErr <- serve(ctx, server, release, stdout)
+		rest, err := serve(ctx, server, release)
+		served <- result{rest, err}
 	}()
 
 	client, err := bind(ctx)
@@ -122,37 +127,40 @@ func run(stdout io.Writer) error {
 	}
 
 	releaseServer()
-	if err := <-serverErr; err != nil {
-		return fmt.Errorf("serve: %w", err)
+	r := <-served
+	if r.err != nil {
+		return fmt.Errorf("serve: %w", r.err)
 	}
+	fmt.Fprintln(stdout, "peer half-closed after", r.rest, "more bytes")
 	return nil
 }
 
 // serve accepts one stream as a net.Conn, uppercases the line it reads, and
-// waits for release before letting the connection close.
-func serve(ctx context.Context, ep *iroh.Endpoint, release <-chan struct{}, stdout io.Writer) error {
+// waits for release before letting the connection close. It returns how many
+// bytes arrived after the request, up to the peer's half-close.
+func serve(ctx context.Context, ep *iroh.Endpoint, release <-chan struct{}) (int, error) {
 	conn, err := ep.Accept(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer conn.Close()
 	defer func() { <-release }()
 
 	stream, err := conn.AcceptStreamConn(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer stream.Close()
 
 	if err := stream.SetDeadline(time.Now().Add(deadline)); err != nil {
-		return err
+		return 0, err
 	}
 	line, err := bufio.NewReader(stream).ReadString('\n')
 	if err != nil {
-		return fmt.Errorf("read request: %w", err)
+		return 0, fmt.Errorf("read request: %w", err)
 	}
 	if _, err := io.WriteString(stream, strings.ToUpper(line)); err != nil {
-		return fmt.Errorf("write reply: %w", err)
+		return 0, fmt.Errorf("write reply: %w", err)
 	}
 
 	// The client's half-close arrives here as an EOF on a connection that is
@@ -160,10 +168,9 @@ func serve(ctx context.Context, ep *iroh.Endpoint, release <-chan struct{}, stdo
 	// am sending" without saying "I am gone".
 	rest, err := io.ReadAll(stream)
 	if err != nil {
-		return fmt.Errorf("read after reply: %w", err)
+		return 0, fmt.Errorf("read after reply: %w", err)
 	}
-	fmt.Fprintln(stdout, "peer half-closed after", len(rest), "more bytes")
-	return nil
+	return len(rest), nil
 }
 
 // bind binds an endpoint to an ephemeral IPv6 loopback port, then applies opts.
