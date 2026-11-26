@@ -18,6 +18,7 @@ func TestRun(t *testing.T) {
 		"A neighbors: B\n",
 		"B neighbors: A C\n",
 		"C neighbors: B\n",
+		"bytes rejected: limit is ",
 		`A broadcast: "one broadcast, two receivers"`,
 		`B received "one broadcast, two receivers" from A at round 0 over the swarm`,
 		`C received "one broadcast, two receivers" from B at round 1 over the swarm`,

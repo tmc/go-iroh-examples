@@ -25,6 +25,10 @@
 // [gossip.Topic.Neighbors] is the same membership as a snapshot, for code that
 // wants to ask rather than watch.
 //
+// A message has to fit in one frame: Broadcast refuses content longer than
+// [gossip.Topic.MaxContentSize] with [gossip.ErrMessageTooLarge], before
+// anything is sent.
+//
 // A program that only needs to know that it is connected to somebody can wait
 // on [gossip.Topic.Joined], or subscribe and wait in one call with
 // [gossip.Gossip.SubscribeAndJoin]; both read the neighbor set, so they run
@@ -41,6 +45,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -122,6 +127,15 @@ func run(stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s neighbors: %s\n", n.name, strings.Join(n.neighbors(), " "))
 	}
 	fmt.Fprintln(stdout, "A has connection state for C:", a.knows(c))
+
+	// A message must fit in one gossip frame. Broadcast checks the size
+	// before anything is sent, so the rejected call below leaves no trace in
+	// the data counters printed at the end.
+	limit := a.topic.MaxContentSize()
+	if err := a.topic.Broadcast(ctx, make([]byte, limit+1)); !errors.Is(err, gossip.ErrMessageTooLarge) {
+		return fmt.Errorf("broadcast %d bytes: got %v, want %v", limit+1, err, gossip.ErrMessageTooLarge)
+	}
+	fmt.Fprintf(stdout, "A broadcast of %d bytes rejected: limit is %d\n", limit+1, limit)
 
 	// One call, addressed to no one.
 	if err := a.topic.Broadcast(ctx, []byte(payload)); err != nil {
