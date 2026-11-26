@@ -11,6 +11,11 @@
 // checked against the same root hash on its own. Nothing has to be trusted or
 // carried over from the session that fetched the earlier part.
 //
+// On the wire a range is a list of alternating skip and take widths in
+// chunks, and each range has exactly one such spelling: a provider rejects a
+// request with a zero width after the first or a boundary that overflows, so a
+// receiver builds its request from [blobs.RangeChunks] rather than by hand.
+//
 // This example asks for chunks [0,2) on one connection and the remainder on a
 // second connection, which is the shape of a resumed download: all the second
 // fetch has is the hash, the blob size, and how far the first one got. Both

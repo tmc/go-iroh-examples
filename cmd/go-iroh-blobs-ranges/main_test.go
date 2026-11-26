@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tmc/go-iroh/blobs"
+	"github.com/tmc/go-iroh/endpointticket"
 	"github.com/tmc/go-iroh/iroh"
 )
 
@@ -95,5 +98,34 @@ func TestRangePastFirstBlock(t *testing.T) {
 	}
 	if !bytes.Equal(got, payload[16*1024:32*1024]) {
 		t.Error("range beginning at the second block returned the wrong bytes")
+	}
+}
+
+// TestRangeSpecCanonical checks the wire form of the resumed request. A range
+// travels as alternating skip and take widths in chunks, and a provider accepts
+// only the canonical spelling: a zero width after the first, which names the
+// same chunks as the spans around it merged, is rejected rather than read.
+func TestRangeSpecCanonical(t *testing.T) {
+	hash := blobs.NewHash([]byte("canonical"))
+	resume := blobs.RangeChunks(2, 4)
+	if got, want := blobs.RangeSpecFromRanges(resume).Spans(), []uint64{2, 2}; !slices.Equal(got, want) {
+		t.Fatalf("spans of chunks [2,4) = %v, want %v", got, want)
+	}
+	req, err := blobs.DecodeGetRequestBytes(blobs.EncodeGetRequestBytes(blobs.GetBlobRanges(hash, resume)))
+	if err != nil {
+		t.Fatalf("decode canonical request: %v", err)
+	}
+	if req.Hash != hash {
+		t.Errorf("decoded hash = %s, want %s", req.Hash.Short(), hash.Short())
+	}
+
+	// A Get request (0), the hash, then a one-entry sequence at offset 0
+	// whose spec has three widths: skip 2, take 0, skip 2.
+	b := append([]byte{0}, hash[:]...)
+	b = append(b, 1, 0, 3, 2, 0, 2)
+	_, err = blobs.DecodeGetRequestBytes(b)
+	var perr *endpointticket.ParseError
+	if !errors.As(err, &perr) || perr.Kind != endpointticket.ParseErrorKindVerify {
+		t.Errorf("decode non-canonical request: err = %v, want a verify error", err)
 	}
 }
