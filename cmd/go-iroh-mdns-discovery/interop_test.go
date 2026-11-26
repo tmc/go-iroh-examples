@@ -34,7 +34,7 @@ import (
 )
 
 // TestRustConstants pins the names Go shares with iroh-mdns-address-lookup
-// 0.6.0. The Rust service name is the private constant N0_SERVICE_NAME
+// 0.6.1. The Rust service name is the private constant N0_SERVICE_NAME
 // (src/lib.rs:83) and so is copied here rather than read from Rust; the live
 // tests below are what check it on the wire. NAME, the provenance of every
 // item Rust resolves, is public, and TestInteropRustResolvesGo reads it from a
