@@ -18,6 +18,8 @@ func TestRun(t *testing.T) {
 		"resolved by id:",
 		`"http_puts":1`,
 		"path: ip",
+		"/iroh/\n",
+		"relay refused stranger: true",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q\n%s", want, out)

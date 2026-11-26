@@ -12,6 +12,18 @@
 // caller knows only by endpoint ID: the ID goes to the resolver, the resolver
 // returns an address, and the address is dialed. Nothing leaves the machine.
 //
+// A private relay also decides who may use it. [relayserver.WithAccessControl]
+// runs after a client proves which endpoint it is, and
+// [relayserver.HTTPAccessControl] hands that decision to a separate service:
+// the relay POSTs each endpoint ID to it and admits the endpoint only on a 200
+// whose body is "true". The service here admits the two endpoints the example
+// generated keys for, and a third endpoint, a stranger, is refused.
+//
+// The relay is mounted under a path prefix, as it would be behind a reverse
+// proxy that serves other things on the same host. [netaddr.ParseRelayURL]
+// normalizes the URL to end in "/", and endpoints join the relay's own paths
+// onto it, so a relay at /iroh/ is reached at /iroh/relay.
+//
 // Compare go-iroh-pkarr-publish-resolve, which does the same against n0's public
 // infrastructure and therefore needs the network.
 package main
@@ -20,6 +32,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os"
@@ -48,17 +61,45 @@ func run(stdout io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// The two servers. relayserver forwards datagrams between endpoints;
-	// dnsserver stores pkarr packets and answers DNS TXT queries for them.
-	relaySrv := relayserver.New()
-	relayHTTP := httptest.NewServer(relaySrv)
+	// The relay admits only endpoints it knows, so their keys exist before it
+	// does.
+	serverKey, err := key.GenerateSecretKey()
+	if err != nil {
+		return err
+	}
+	clientKey, err := key.GenerateSecretKey()
+	if err != nil {
+		return err
+	}
+	auth := &accessService{
+		admit: map[string]bool{
+			serverKey.Public().EndpointID().String(): true,
+			clientKey.Public().EndpointID().String(): true,
+		},
+		refused: make(chan string, 1),
+	}
+	authHTTP := httptest.NewServer(auth)
+	defer authHTTP.Close()
+
+	// The two servers. relayserver forwards datagrams between endpoints and
+	// asks the access service about each one; dnsserver stores pkarr packets
+	// and answers DNS TXT queries for them.
+	relaySrv := relayserver.NewWithOptions(
+		relayserver.WithAccessControl(relayserver.HTTPAccessControl(authHTTP.URL, "", nil)),
+	)
+	mux := http.NewServeMux()
+	mux.Handle("/iroh/", http.StripPrefix("/iroh", relaySrv))
+	// The captive-portal check is the exception: endpoints fetch it from the
+	// host root, wherever the relay is mounted.
+	mux.Handle("/generate_204", relaySrv)
+	relayHTTP := httptest.NewServer(mux)
 	defer relayHTTP.Close()
 
 	dnsSrv := dnsserver.New()
 	dnsHTTP := httptest.NewServer(dnsSrv)
 	defer dnsHTTP.Close()
 
-	relayURL, err := netaddr.ParseRelayURL(relayHTTP.URL)
+	relayURL, err := netaddr.ParseRelayURL(relayHTTP.URL + "/iroh")
 	if err != nil {
 		return err
 	}
@@ -71,10 +112,6 @@ func run(stdout io.Writer) error {
 	// default AddrFilter publishes relay addresses only, which is what a real
 	// deployment wants; here it means the client learns the relay URL and
 	// reaches the server through it.
-	serverKey, err := key.GenerateSecretKey()
-	if err != nil {
-		return err
-	}
 	publisher, err := iroh.NewPkarrPublisher(serverKey, pkarrURL, &iroh.PkarrPublisherConfig{
 		// The default filter publishes relay addresses only. On loopback there
 		// is nothing to hide, and publishing the direct address too lets the
@@ -130,6 +167,7 @@ func run(stdout io.Writer) error {
 	clientLookups.AddResolver(resolver)
 
 	client, err := bind(ctx,
+		iroh.WithSecretKey(clientKey),
 		iroh.WithRelayMode(mode),
 		iroh.WithAddressLookup(&clientLookups),
 	)
@@ -166,6 +204,21 @@ func run(stdout io.Writer) error {
 	fmt.Fprintln(stdout, "reply:", reply)
 	fmt.Fprintln(stdout, "path:", selectedPathKind(conn.Paths()))
 
+	// An endpoint with a fresh key is not on the list. The relay checks it as
+	// soon as it connects, and keeps refusing it as it retries; Online would
+	// wait for a home relay it never gets.
+	stranger, err := bind(ctx, iroh.WithRelayMode(mode))
+	if err != nil {
+		return err
+	}
+	defer stranger.Shutdown(ctx)
+	select {
+	case id := <-auth.refused:
+		fmt.Fprintln(stdout, "relay refused stranger:", id == stranger.ID().String())
+	case <-ctx.Done():
+		return fmt.Errorf("relay never refused the stranger: %w", ctx.Err())
+	}
+
 	// Both servers implement the metrics source interface, so a deployment can
 	// scrape them through one registry.
 	reg := metrics.NewRegistry()
@@ -181,6 +234,26 @@ func run(stdout io.Writer) error {
 	fmt.Fprintln(stdout, "dns snapshot:", dnsSrv.Snapshot())
 	fmt.Fprintln(stdout, "relay snapshot:", relaySrv.Snapshot())
 	return nil
+}
+
+// accessService is the policy behind [relayserver.HTTPAccessControl]: it
+// admits the endpoint IDs in admit and reports every other ID on refused.
+type accessService struct {
+	admit   map[string]bool
+	refused chan string
+}
+
+func (a *accessService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	id := r.Header.Get(relayserver.HeaderEndpointID)
+	if a.admit[id] {
+		io.WriteString(w, "true")
+		return
+	}
+	select {
+	case a.refused <- id:
+	default:
+	}
+	http.Error(w, "unknown endpoint", http.StatusForbidden)
 }
 
 // waitPublished polls the pkarr relay until it has a record for id.
