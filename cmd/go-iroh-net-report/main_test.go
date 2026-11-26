@@ -62,6 +62,7 @@ func TestRunLive(t *testing.T) {
 		"report available: true",
 		"has udp: ",
 		"preferred relay: https://",
+		"network change refreshed the report: true",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q\n%s", want, out)

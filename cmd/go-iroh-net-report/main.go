@@ -16,6 +16,14 @@
 // first report lands. [iroh.WithoutNetReport] stops the refreshes for an
 // endpoint that has relays and does not want to spend packets measuring them.
 //
+// The refreshes are periodic, minutes apart, and a laptop that moves from one
+// network to another should not wait that long to learn its new position.
+// [iroh.Endpoint.NetworkChange] is how the application says the interfaces or
+// routes changed: with relays it starts a new report at once, and with none it
+// rescans the host's interfaces for direct addresses. With -live the example
+// calls it after the first report and waits for the second, counted by
+// [iroh.Endpoint.Metrics].
+//
 // go-iroh-doctor prints these fields and more against an in-process relay, so it
 // gives real numbers with no network; go-iroh-relay-online is the relay opt-in on
 // its own; go-iroh-path-upgrade shows the paths a connection picks once the report
@@ -91,24 +99,45 @@ func run(args []string, stdout io.Writer) error {
 	fmt.Fprintln(stdout, "global v4:", report.GlobalV4)
 	fmt.Fprintln(stdout, "global v6:", report.GlobalV6)
 	fmt.Fprintln(stdout, "preferred relay:", report.PreferredRelay)
+
+	// A report that fails still counts as a refresh: the endpoint measured
+	// and found nothing.
+	reports := func() uint64 {
+		m := ep.Metrics().NetReport
+		return m.Reports + m.ReportsFailed
+	}
+	before := reports()
+	ep.NetworkChange()
+	refreshCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	fmt.Fprintln(stdout, "network change refreshed the report:", waitFor(refreshCtx, func() bool { return reports() > before }))
 	return nil
+}
+
+// waitFor polls cond until it holds, and reports false if ctx ends first.
+func waitFor(ctx context.Context, cond func() bool) bool {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for !cond() {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+	}
+	return true
 }
 
 // waitReport polls ep for its first net report. It returns false if ctx ends
 // before one is available.
 func waitReport(ctx context.Context, ep *iroh.Endpoint) (iroh.NetReport, bool) {
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		if report, ok := ep.NetReport(); ok {
-			return report, true
-		}
-		select {
-		case <-ctx.Done():
-			return iroh.NetReport{}, false
-		case <-ticker.C:
-		}
-	}
+	var report iroh.NetReport
+	ok := waitFor(ctx, func() bool {
+		var ok bool
+		report, ok = ep.NetReport()
+		return ok
+	})
+	return report, ok
 }
 
 // envBool returns the boolean value of the environment variable name, or def
