@@ -302,23 +302,6 @@ func (p *docsPeer) next(ctx context.Context) (string, error) {
 	}
 }
 
-func (p *docsPeer) expect(t *testing.T, ctx context.Context, prefix string) string {
-	t.Helper()
-	for {
-		line, err := p.next(ctx)
-		if err != nil {
-			t.Fatalf("waiting for %q: %v", prefix, err)
-		}
-		t.Logf("rust: %s", line)
-		if strings.HasPrefix(line, prefix) {
-			return line
-		}
-		if strings.HasPrefix(line, "EVENT SyncFinished ") && strings.HasPrefix(prefix, "EVENT SyncFinished ") {
-			t.Fatalf("rust sync failed: %s", line)
-		}
-	}
-}
-
 // expectAll waits until the peer has printed a line starting with each of
 // prefixes, in any order.
 func (p *docsPeer) expectAll(t *testing.T, ctx context.Context, prefixes ...string) {
