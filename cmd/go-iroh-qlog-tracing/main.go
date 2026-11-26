@@ -42,7 +42,11 @@
 // that gives away the confidentiality of every connection the endpoint makes.
 //
 // The traces are JSON-seq (RFC 7464): one JSON object per record, each preceded
-// by a 0x1e byte. qvis (https://qvis.quictools.info) draws them.
+// by a 0x1e byte. The first record is a header naming the file schema and the
+// event schemas the trace uses, here the QUIC events of the qlog drafts
+// (urn:ietf:params:qlog:events:quic-14 as of this go-iroh release); every
+// record after it is an event whose name is namespaced, such as
+// transport:packet_sent. qvis (https://qvis.quictools.info) draws them.
 package main
 
 import (
@@ -156,11 +160,12 @@ func run(stdout io.Writer) error {
 		{"client", clientTrace},
 		{"server", serverTrace.buf.Bytes()},
 	} {
-		names, err := eventNames(t.data)
+		schemas, names, err := parseTrace(t.data)
 		if err != nil {
 			return fmt.Errorf("%s trace: %w", t.name, err)
 		}
-		fmt.Fprintf(stdout, "%s trace: %d records, %d event kinds\n", t.name, len(names), countKinds(names))
+		fmt.Fprintf(stdout, "%s trace event schemas: %s\n", t.name, strings.Join(schemas, " "))
+		fmt.Fprintf(stdout, "%s trace: %d events, %d event kinds\n", t.name, len(names), countKinds(names))
 		fmt.Fprintf(stdout, "%s trace has packet_sent: %v\n", t.name, has(names, "packet_sent"))
 		fmt.Fprintf(stdout, "%s trace contains the payload: %v\n", t.name, bytes.Contains(t.data, []byte(payload)))
 	}
@@ -260,13 +265,29 @@ func waitTrace(ctx context.Context, dir string) ([]byte, string, error) {
 	}
 }
 
-// eventNames returns the "name" of every record in a JSON-seq qlog trace, in
-// order. RFC 7464 puts a 0x1e byte before each record, so the split is on that
-// and not on newlines: a record may contain them.
-func eventNames(trace []byte) ([]string, error) {
-	var names []string
-	for _, rec := range bytes.Split(trace, []byte{0x1e}) {
+// parseTrace splits a JSON-seq qlog trace into its header's event schemas and
+// the name of every event after it, in order. RFC 7464 puts a 0x1e byte before
+// each record, so the split is on that and not on newlines: a record may
+// contain them.
+func parseTrace(trace []byte) (schemas, names []string, err error) {
+	for i, rec := range bytes.Split(bytes.TrimPrefix(trace, []byte{0x1e}), []byte{0x1e}) {
 		rec = bytes.TrimSpace(rec)
+		if i == 0 {
+			var h struct {
+				FileSchema string `json:"file_schema"`
+				Trace      struct {
+					EventSchemas []string `json:"event_schemas"`
+				} `json:"trace"`
+			}
+			if err := json.Unmarshal(rec, &h); err != nil {
+				return nil, nil, fmt.Errorf("header: %w", err)
+			}
+			if h.FileSchema == "" {
+				return nil, nil, fmt.Errorf("header: no file_schema")
+			}
+			schemas = h.Trace.EventSchemas
+			continue
+		}
 		if len(rec) == 0 {
 			continue
 		}
@@ -274,13 +295,14 @@ func eventNames(trace []byte) ([]string, error) {
 			Name string `json:"name"`
 		}
 		if err := json.Unmarshal(rec, &ev); err != nil {
-			return nil, fmt.Errorf("record %d: %w", len(names), err)
+			return nil, nil, fmt.Errorf("record %d: %w", i, err)
 		}
 		names = append(names, ev.Name)
 	}
-	return names, nil
+	return schemas, names, nil
 }
 
+// has reports whether names holds the event want in any namespace.
 func has(names []string, want string) bool {
 	for _, n := range names {
 		if n == want || strings.HasSuffix(n, ":"+want) {

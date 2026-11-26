@@ -20,6 +20,8 @@ func TestRun(t *testing.T) {
 		"reply: " + payload,
 		"client trace side: client",
 		"both ends share the connection id: true",
+		"client trace event schemas: urn:ietf:params:qlog:events:quic-",
+		"server trace event schemas: urn:ietf:params:qlog:events:quic-",
 		"client trace has packet_sent: true",
 		"server trace has packet_sent: true",
 		"client trace contains the payload: false",
