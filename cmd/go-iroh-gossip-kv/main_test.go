@@ -18,6 +18,8 @@ func TestRun(t *testing.T) {
 	for _, want := range []string{
 		// The joining node found the bootstrap address it was given.
 		"joined 1 neighbor",
+		// The oversized update was refused before it reached the topic.
+		"bytes rejected: limit is ",
 		// The update crossed the topic, verified, and was stored.
 		"color=blue signer=",
 	} {

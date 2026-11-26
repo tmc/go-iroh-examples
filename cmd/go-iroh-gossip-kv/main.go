@@ -29,6 +29,10 @@
 // rebroadcasts what it holds so that late joiners catch up. This port keeps
 // only the replication rule.
 //
+// An update is one gossip message, so the size of a value is bounded by the
+// topic: [gossip.Sender.Broadcast] rejects an update longer than
+// [gossip.Sender.MaxContentSize] with [gossip.ErrMessageTooLarge].
+//
 // The example runs two nodes on loopback. One subscribes to the topic, the
 // other joins using the first as its bootstrap address, broadcasts one signed
 // update, and the first prints the store it converged on.
@@ -93,6 +97,16 @@ func run(stdout io.Writer) error {
 	go func() {
 		applied <- a.applyEvents(ctx, aTopic)
 	}()
+
+	// An update travels as one gossip message, so its value is bounded by
+	// what the topic accepts. Broadcast refuses a larger one before sending,
+	// which is where a store would have to switch to sending a blob hash.
+	limit := sender.MaxContentSize()
+	big := signUpdate(b.signer, []byte("big"), make([]byte, limit), uint64(time.Now().UnixNano())).encode()
+	if err := sender.Broadcast(ctx, big); !errors.Is(err, gossip.ErrMessageTooLarge) {
+		return fmt.Errorf("broadcast %d-byte update: got %v, want %v", len(big), err, gossip.ErrMessageTooLarge)
+	}
+	fmt.Fprintf(stdout, "update of %d bytes rejected: limit is %d\n", len(big), limit)
 
 	msg, err := b.put("color", "blue")
 	if err != nil {
