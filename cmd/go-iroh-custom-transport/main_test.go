@@ -21,6 +21,9 @@ func TestRun(t *testing.T) {
 		"reply: over the bus",
 		"bus carried client to server: true",
 		"bus carried server to client: true",
+		"server has a host socket: false",
+		"client has a host socket: false",
+		"outsider without the bus reached the server: false",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q\n%s", want, out)

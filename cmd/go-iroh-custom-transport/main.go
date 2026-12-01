@@ -28,7 +28,17 @@
 // The output shows what the connection ran on: the advertised address is a
 // custom one, the selected path is "custom", and the bus counters move while the
 // application exchange happens. Nothing binds a socket and nothing leaves the
-// process.
+// process: both endpoints report no host socket, and an outsider — an ordinary
+// endpoint on a loopback UDP socket, handed the server's full address — cannot
+// reach the server at all, because nothing in that address is a place UDP can
+// send to.
+//
+// This is the pattern
+// [github.com/tmc/go-iroh-experiments/irohtailnet] uses to make an endpoint
+// reachable only over a tailnet: its transport carries the datagrams over
+// tsnet's userspace UDP instead of a channel, and advertises the tailnet
+// address as the custom address. The same three options leave the tailnet as
+// the endpoint's only way in.
 //
 // Two obligations fall on a real implementation and are visible below. Send must
 // copy the packet it is given, because the endpoint reuses the buffer as soon as
@@ -42,6 +52,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -233,6 +244,28 @@ func run(stdout io.Writer) error {
 	fmt.Fprintln(stdout, "bus carried client to server:", b.count("server") > toServer)
 	fmt.Fprintln(stdout, "bus carried server to client:", b.count("client") > toClient)
 	fmt.Fprintln(stdout, "bus dropped:", b.dropped.Load())
+
+	// Neither endpoint owns a UDP socket: the bus is the only way in.
+	fmt.Fprintln(stdout, "server has a host socket:", server.LocalAddr().IsValid())
+	fmt.Fprintln(stdout, "client has a host socket:", client.LocalAddr().IsValid())
+
+	// An outsider is an ordinary endpoint on a loopback UDP socket, without the
+	// bus. Given the server's whole address it still has nowhere to send.
+	outsider, err := iroh.Bind(ctx,
+		iroh.WithBindAddr(netip.AddrPortFrom(netip.IPv6Loopback(), 0)),
+		iroh.WithoutRelayTransports(),
+	)
+	if err != nil {
+		return err
+	}
+	defer outsider.Shutdown(ctx)
+	dialCtx, dialCancel := context.WithTimeout(ctx, 2*time.Second)
+	defer dialCancel()
+	oconn, err := outsider.Connect(dialCtx, addr, alpn)
+	if err == nil {
+		oconn.CloseWithError(0, "")
+	}
+	fmt.Fprintln(stdout, "outsider without the bus reached the server:", err == nil)
 	return nil
 }
 

@@ -136,7 +136,7 @@ this repository's to claim.
 | Example | Shows |
 |---|---|
 | `go-iroh-key-exchange` | choosing TLS key-exchange groups with `WithKeyExchangePolicy` |
-| `go-iroh-custom-transport` | carrying iroh datagrams over a transport of your own |
+| `go-iroh-custom-transport` | carrying iroh datagrams over a transport of your own, with no host socket and no way in without it; the pattern [`irohtailnet`](https://github.com/tmc/go-iroh-experiments/tree/main/irohtailnet) uses to keep an endpoint on a tailnet |
 
 ## Examples that need the network
 
